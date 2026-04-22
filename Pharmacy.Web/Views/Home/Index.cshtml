@@ -1,0 +1,234 @@
+﻿@{
+    ViewData["Title"] = "Medicine Dashboard";
+}
+
+<h2 class="mb-3">Medicine Management</h2>
+
+<input id="search" class="form-control mb-3" placeholder="Search by name">
+
+<button class="btn btn-primary mb-3" onclick="openAddModal()">Add Medicine</button>
+
+<table class="table table-bordered">
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Expiry</th>
+            <th>Qty</th>
+            <th>Price</th>
+            <th>Brand</th>
+            <th>Action</th>
+        </tr>
+    </thead>
+    <tbody id="tbl"></tbody>
+</table>
+
+<!-- MODAL -->
+<div class="modal fade" id="medicineModal">
+    <div class="modal-dialog">
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <h5 id="modalTitle">Add Medicine</h5>
+                <button class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+
+            <div class="modal-body">
+                <input type="hidden" id="medId">
+
+                <div class="mb-2">
+                    <label>Name</label>
+                    <input id="name" class="form-control">
+                </div>
+
+                <div class="mb-2">
+                    <label>Notes</label>
+                    <input id="notes" class="form-control">
+                </div>
+
+                <div class="mb-2">
+                    <label>Quantity</label>
+                    <input id="qty" type="number" class="form-control">
+                </div>
+
+                <div class="mb-2">
+                    <label>Price</label>
+                    <input id="price" type="number" class="form-control">
+                </div>
+
+                <div class="mb-2">
+                    <label>Brand</label>
+                    <input id="brand" class="form-control">
+                </div>
+
+                <div class="mb-2">
+                    <label>Expiry Date</label>
+                    <input id="expiry" type="date" class="form-control">
+                </div>
+
+                <div class="text-danger" id="error"></div>
+            </div>
+
+            <div class="modal-footer">
+                <button class="btn btn-success" onclick="save()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        const baseUrl = "http://localhost:5001/api";
+        let allData = [];
+        let isEdit = false;
+
+        function load(){
+            let s = $("#search").val() || "";
+
+            $.get(baseUrl + "/medicine?search=" + s, function(data){
+                allData = data;
+                render(data);
+            });
+        }
+
+        function render(data){
+            let html = "";
+
+            data.forEach(x=>{
+                let days = (new Date(x.expiryDate) - new Date()) / (1000*60*60*24);
+
+                let cls = "";
+                if(days < 30) cls = "table-danger";
+                else if(x.quantity < 10) cls = "table-warning";
+
+                html += `<tr class="${cls}">
+                    <td>${x.fullName}</td>
+                    <td>${x.expiryDate.split('T')[0]}</td>
+                    <td>${x.quantity}</td>
+                    <td>${x.price}</td>
+                    <td>${x.brand}</td>
+                    <td>
+                        <button class="btn btn-sm btn-info" onclick="openEdit(${x.id})">Edit</button>
+                        <button class="btn btn-sm btn-danger" onclick="del(${x.id})">Delete</button>
+                        <button class="btn btn-sm btn-success" onclick="sell(${x.id})">Sell</button>
+                    </td>
+                </tr>`;
+            });
+
+            $("#tbl").html(html);
+        }
+
+        $("#search").on("keyup", load);
+
+        function openAddModal(){
+            isEdit = false;
+            $("#modalTitle").text("Add Medicine");
+            clearForm();
+            new bootstrap.Modal(document.getElementById('medicineModal')).show();
+        }
+
+        function openEdit(id){
+            isEdit = true;
+            $("#modalTitle").text("Edit Medicine");
+
+            let m = allData.find(x => x.id === id);
+
+            $("#medId").val(m.id);
+            $("#name").val(m.fullName);
+            $("#notes").val(m.notes);        
+            $("#qty").val(m.quantity);
+            $("#price").val(m.price);
+            $("#brand").val(m.brand);
+            $("#expiry").val(m.expiryDate.split('T')[0]);
+
+            new bootstrap.Modal(document.getElementById('medicineModal')).show();
+        }
+
+        function clearForm(){
+            $("#medId").val("");
+            $("#name").val("");
+            $("#notes").val("");
+            $("#qty").val("");
+            $("#price").val("");
+            $("#brand").val("");
+            $("#expiry").val("");
+            $("#error").text("");
+        }
+
+        function validate(){
+            if(!$("#name").val()) return "Name required";
+            if(!$("#notes").val()) return "Notes required";             
+            if($("#qty").val() <= 0) return "Quantity must be > 0";
+            if($("#price").val() <= 0) return "Price must be > 0";
+            if(!$("#brand").val()) return "Brand required";
+            if(!$("#expiry").val()) return "Expiry required";
+
+            return "";
+        }
+
+        function save(){
+            let err = validate();
+
+            if(err){
+                $("#error").text(err);
+                return;
+            }
+
+            let data = {
+                fullName: $("#name").val(),
+                notes: $("#notes").val(),
+                quantity: parseInt($("#qty").val()),
+                price: parseFloat($("#price").val()),
+                brand: $("#brand").val(),
+                expiryDate: $("#expiry").val()
+            };
+
+            if(isEdit){
+                let id = $("#medId").val();
+
+                $.ajax({
+                    url: baseUrl + "/medicine/" + id,
+                    method: "DELETE",
+                    success: function(){
+                        createNew(data);
+                    }
+                });
+            } else {
+                createNew(data);
+            }
+        }
+
+        function createNew(data){
+            $.ajax({
+                url: baseUrl + "/medicine",
+                method: "POST",
+                contentType: "application/json",
+                data: JSON.stringify(data),
+                success: function(){
+                    load();
+                    bootstrap.Modal.getInstance(document.getElementById('medicineModal')).hide();
+                }
+            });
+        }
+
+        function del(id){
+            $.ajax({
+                url: baseUrl + "/medicine/" + id,
+                method: "DELETE",
+                success: load
+            });
+        }
+
+        function sell(id){
+            let qty = prompt("Enter quantity");
+
+            $.post(baseUrl + "/sales?id=" + id + "&qty=" + qty, load);
+        }
+
+        load();
+    </script>
+}
